@@ -107,6 +107,12 @@ _RUNTIME_DESCRIPTIONS = (
 
 _ROOM_SENSOR_DESCRIPTIONS = (
     SensorEntityDescription(
+        key="last_sensor_update_at",
+        translation_key="last_sensor_update_at",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    SensorEntityDescription(
         key="temperature",
         translation_key="temperature",
         device_class=SensorDeviceClass.TEMPERATURE,
@@ -244,9 +250,11 @@ class OwletCamBridgeSensor(OwletCamBridgeEntity, SensorEntity):
         )
 
     @property
-    def native_value(self) -> float | int | None:
+    def native_value(self) -> float | int | datetime | None:
         """Return only the coordinator-cached bridge value."""
         value = self.coordinator.data.get(self.entity_description.key)
+        if self.entity_description.key == "last_sensor_update_at":
+            return value if isinstance(value, datetime) else None
         return (
             value
             if isinstance(value, int | float) and not isinstance(value, bool)
@@ -293,6 +301,8 @@ class OwletCamRuntimeSensor(OwletCamRuntimeEntity, SensorEntity):
                 return snapshot.last_frame_probe_at
             case "last_stream_probe":
                 return snapshot.last_stream_probe_at
+            case "last_sensor_update_at":
+                return snapshot.last_sensor_update_at
             case "detected_resolution":
                 probe = stream_probe or frame_probe
                 return f"{probe.width}x{probe.height}" if probe is not None else None

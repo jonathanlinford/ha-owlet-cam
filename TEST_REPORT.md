@@ -3,6 +3,43 @@
 Evidence is recorded conservatively. “Passed” is used only with captured test
 or real-system evidence.
 
+## x86-64 staging for v0.9.4 — 2026-11-30
+
+- The helper archive was rebuilt twice with identical bytes. On an isolated
+  Linux x86-64 container running Home Assistant Core 2026.11.3, the runtime
+  manager verified the archive and loaded all five user-supplied ARM64 camera
+  libraries through QEMU 8.2.2. The archive's SHA-256 was
+  `84fc07427c42a91685db7dd8973ee5d61c377546c3fb3db843d9441f899f332d`.
+- With a synthetic SDK and networking disabled except for loopback, the native
+  helper returned 100 H.264 frames at 320×240 and a snapshot access unit. Two
+  simultaneous FFprobe consumers received H.264 and AAC from a single native
+  session. The Home Assistant runtime received all five room values, including
+  RSSI from a 17-byte response. Motion and sound were observed, then returned
+  to unknown after the stream stopped. All three helper processes were reaped.
+- An isolated Home Assistant Core 2026.11.3 instance loaded a normal config
+  entry, populated the five synthetic room entities, and removed them on
+  unload. Home Assistant returned a JPEG from an idle camera with and without
+  its `stream` integration enabled. With `stream` enabled, its HLS endpoint
+  served both playlists and a video segment. A still worked during playback,
+  and `camera.record` saved an MP4 containing H.264 and AAC streams.
+- The locked 295-test suite passed on macOS and Linux x86-64 at 85.46%
+  branch-aware coverage. Ruff, mypy, release metadata and secret scans passed.
+- Over a 28-minute 41-second synthetic run, 30 viewing sessions each served
+  two overlapping viewers from one camera process. Each session received
+  audio, video and room readings and cleared its activity flags at idle.
+  All 30 processes exited without forced kills. The run recorded 56,906
+  video frames, 14,220 audio frames and no increase in peak parent memory.
+- With the default 60-second idle grace period, a returning viewer reused the
+  same camera process in all three synthetic cycles. Each process stopped and
+  was reaped after the last viewer disconnected and the grace period elapsed.
+- A real World-region sign-in discovered one camera and obtained its connection
+  credentials. The signed-in cloud documents inspected during setup did not
+  include room readings. With the real camera, the strict encrypted session
+  failed at the native AV authentication step and produced no frames or live
+  telemetry. The two native children were reaped without forced kills.
+- The x86-64 path remains experimental. Real live video, snapshots, audio and
+  room telemetry must pass with encrypted transport before deployment.
+
 ## Public beta v0.9.3 release and HACS update — 2026-08-28
 
 - The complete 292-test suite passed locally at 85.14% branch-aware coverage.

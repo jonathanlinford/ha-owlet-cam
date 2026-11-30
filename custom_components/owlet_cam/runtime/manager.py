@@ -32,10 +32,12 @@ from ..api.exceptions import (
     OwletConnectionError,
     OwletRateLimitError,
 )
+from ..api.models import room_sensor_value
 from ..const import (
     DEFAULT_ENABLE_AUDIO,
     DEFAULT_EXPERIMENTAL_LOCAL_SENSORS,
     EXPECTED_HELPER_VERSION,
+    KALAY_REGIONS,
 )
 from .apk import (
     REQUIRED_LIBRARIES,
@@ -75,6 +77,7 @@ RUNTIME_LAYOUT_VERSION: Final = 1
 RUNTIME_MANIFEST: Final = "runtime-manifest.json"
 RUNTIME_CURRENT: Final = "current"
 SUPPORTED_MACHINE: Final = "aarch64"
+_ARM64_EMULATOR: Final = Path("/usr/bin/qemu-aarch64-static")
 _VALIDATION_MARKER: Final = "native-validation-consent.json"
 _VALIDATION_MARKER_CONTENT: Final = (
     b'{"prior_explicit_runtime_validation":true,"schema_version":1}\n'
@@ -174,6 +177,7 @@ class PreparedRuntime:
     package_name: str | None = None
     app_version: str | None = None
     stream_helper_available: bool = False
+    emulator: Path | None = None
 
 
 @dataclass(slots=True)
@@ -219,6 +223,8 @@ class RuntimeSnapshot:
     sound_level: int | None = None
     illuminance: int | None = None
     wifi_signal: int | None = None
+    motion_detected: bool | None = None
+    sound_detected: bool | None = None
     last_sensor_update_at: datetime | None = None
     application_status: str = "not_uploaded"
     last_application_upload_at: datetime | None = None
@@ -281,7 +287,7 @@ class OwletRuntimeManager:
     @property
     def supported_architecture(self) -> bool:
         """Return the cached machine capability without filesystem I/O."""
-        return _normalized_machine() == SUPPORTED_MACHINE
+        return _normalized_machine() == SUPPORTED_MACHINE or _can_emulate_arm64()
 
     @property
     def frame_probe_available(self) -> bool:
@@ -559,6 +565,7 @@ class OwletRuntimeManager:
                 )
                 payload = _secret_json_payload(
                     sdk_key=self._sdk_key,
+                    region=self._client.region,
                     uid=credentials.uid,
                     auth_key=credentials.auth_key,
                     av_password=credentials.av_password,
@@ -631,6 +638,7 @@ class OwletRuntimeManager:
                 )
                 payload = _secret_json_payload(
                     sdk_key=self._sdk_key,
+                    region=self._client.region,
                     uid=credentials.uid,
                     auth_key=credentials.auth_key,
                     av_password=credentials.av_password,
@@ -947,6 +955,7 @@ class OwletRuntimeManager:
                 )
                 payload = _secret_json_payload(
                     sdk_key=sdk_key,
+                    region=self._client.region,
                     uid=credentials.uid,
                     auth_key=credentials.auth_key,
                     av_password=credentials.av_password,
@@ -1004,6 +1013,8 @@ class OwletRuntimeManager:
             finally:
                 self.snapshot.stream_active = False
                 self.snapshot.stream_healthy = False
+                self.snapshot.motion_detected = None
+                self.snapshot.sound_detected = None
                 if self._audio_enabled and self.snapshot.audio_status == "streaming":
                     self.snapshot.audio_status = "idle"
                 self._notify_listeners()
@@ -1097,23 +1108,22 @@ class OwletRuntimeManager:
     async def _async_publish_sensor_values(self, values: dict[str, int]) -> None:
         """Cache validated local telemetry received from the isolated helper."""
         accepted = False
-        ranges = {
-            "temperature": (-20, 60),
-            "humidity": (0, 100),
-            "sound_level": (0, 200),
-            "illuminance": (0, 200_000),
-            "wifi_signal": (-150, 0),
-        }
-        for key, (minimum, maximum) in ranges.items():
-            value = values.get(key)
-            if (
-                value is None
-                or isinstance(value, bool)
-                or not minimum <= value <= maximum
-            ):
-                continue
-            setattr(self.snapshot, key, value)
-            accepted = True
+        for key in (
+            "temperature",
+            "humidity",
+            "sound_level",
+            "illuminance",
+            "wifi_signal",
+        ):
+            value = room_sensor_value(key, values.get(key))
+            if value is not None:
+                setattr(self.snapshot, key, value)
+                accepted = True
+        for key in ("motion_detected", "sound_detected"):
+            state = values.get(key)
+            if type(state) is int and state in (0, 1):
+                setattr(self.snapshot, key, bool(state))
+                accepted = True
         if accepted:
             self.snapshot.last_sensor_update_at = datetime.now(UTC)
             self._notify_listeners()
@@ -1319,9 +1329,17 @@ class OwletRuntimeManager:
         }
 
     def _prepare_sync(self) -> tuple[PreparedRuntime, bytearray]:
-        if _normalized_machine() != SUPPORTED_MACHINE:
+        if not self.supported_architecture:
             raise OwletRuntimeError(
-                "unsupported_architecture", "Embedded mode requires AArch64"
+                "unsupported_architecture", "Embedded mode needs ARM64 or Linux x86-64"
+            )
+        emulator = _ARM64_EMULATOR if _can_emulate_arm64() else None
+        if emulator is not None and (
+            not emulator.is_file() or not os.access(emulator, os.X_OK)
+        ):
+            raise OwletRuntimeError(
+                "missing_emulator",
+                "The ARM64 emulator is missing inside Home Assistant",
             )
         _prepare_directories(self._root)
         runtime_manifest = _verify_runtime(self._root / "runtime" / RUNTIME_CURRENT)
@@ -1346,6 +1364,7 @@ class OwletRuntimeManager:
                     source_sha256=extracted.source_sha256,
                     package_name=extracted.package_name,
                     app_version=extracted.app_version,
+                    emulator=emulator,
                     stream_helper_available=(
                         "bin/stream_capture" in runtime_manifest.files
                     ),
@@ -1384,6 +1403,7 @@ class OwletRuntimeManager:
                     source_sha256=extracted.source_sha256,
                     package_name=extracted.package_name,
                     app_version=extracted.app_version,
+                    emulator=emulator,
                     stream_helper_available=(
                         "bin/stream_capture" in runtime_manifest.files
                     ),
@@ -1400,10 +1420,16 @@ class OwletRuntimeManager:
         root = prepared.manifest.root
         linker = root / "runtime/bin/linker64"
         library_path = f"{root / 'runtime/lib64'}:{prepared.library_directory}"
-        return (
-            (str(linker), str(root / "bin" / helper_name)),
-            {"LD_LIBRARY_PATH": library_path},
-        )
+        command = (str(linker), str(root / "bin" / helper_name))
+        if prepared.emulator is not None:
+            # Assign Android's library search path in the guest only.
+            return (
+                str(prepared.emulator),
+                "-E",
+                f"LD_LIBRARY_PATH={library_path}",
+                *command,
+            ), {}
+        return command, {"LD_LIBRARY_PATH": library_path}
 
     def _replace_sdk_key(self, value: bytearray | None) -> None:
         if self._sdk_key is not None:
@@ -1433,6 +1459,10 @@ class OwletRuntimeManager:
 def _normalized_machine() -> str:
     machine = platform.machine().strip().lower()
     return "aarch64" if machine in {"aarch64", "arm64"} else machine
+
+
+def _can_emulate_arm64() -> bool:
+    return platform.system() == "Linux" and _normalized_machine() == "x86_64"
 
 
 def _cloud_error_code(error: OwletCamError) -> str:
@@ -1877,6 +1907,7 @@ def _sha256(path: Path) -> str:
 def _secret_json_payload(
     *,
     sdk_key: bytearray,
+    region: str,
     uid: str,
     auth_key: str,
     av_password: str,
@@ -1889,6 +1920,7 @@ def _secret_json_payload(
     # environment variable, command argument, diagnostic value, or log record.
     values = {
         "sdk_key": sdk_key.decode("ascii"),
+        "sdk_region": KALAY_REGIONS[region],
         "uid": uid,
         "auth_key": auth_key,
         "av_password": av_password,

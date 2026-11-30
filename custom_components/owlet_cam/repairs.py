@@ -17,6 +17,8 @@ _REPAIR_CODES: Final = frozenset(
         "missing_library",
         "missing_sdk_key",
         "unsupported_architecture",
+        "missing_emulator",
+        "encrypted_camera_connection_failed",
         "library_incompatible",
         "invalid_apk",
         "invalid_extracted_files",
@@ -43,6 +45,8 @@ def async_sync_runtime_issues(
     active = manager.snapshot.last_error_code
     if not manager.supported_architecture:
         active = "unsupported_architecture"
+    elif active is not None and active.startswith("native_av_authenticate_"):
+        active = "encrypted_camera_connection_failed"
     elif (
         manager.snapshot.helper_version is not None
         and manager.snapshot.helper_version != EXPECTED_HELPER_VERSION

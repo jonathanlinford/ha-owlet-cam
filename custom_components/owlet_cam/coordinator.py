@@ -82,6 +82,7 @@ class OwletCamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "sound_level": sensors.sound_level,
                 "illuminance": sensors.illuminance,
                 "wifi_signal": sensors.wifi_signal,
+                "last_sensor_update_at": sensors.last_sensor_update_at,
             }
         client = cast(OwletCloudClient, self._client)
         camera_dsn = cast(str, self._camera_dsn)

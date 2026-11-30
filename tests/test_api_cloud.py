@@ -301,6 +301,25 @@ async def test_kms_http_error_mapping(
         assert caught.value.reason
 
 
+async def test_rejects_redirects_from_the_sign_in_endpoint(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    client = _client(hass, REGION_WORLD)
+    aioclient_mock.post(
+        cloud._FIREBASE_SIGN_IN_URL,
+        params={"key": client._region_config.firebase_api_key},
+        status=307,
+        headers={"Location": "https://other.example.invalid/login"},
+    )
+
+    with pytest.raises(OwletConnectionError) as error:
+        await client.async_validate_configured_camera(DSN)
+
+    assert error.value.reason == "unexpected_redirect"
+    assert error.value.http_status == 307
+    assert len(aioclient_mock.mock_calls) == 1
+
+
 async def test_auth_rate_limit_and_server_error(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,

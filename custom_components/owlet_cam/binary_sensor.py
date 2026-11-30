@@ -45,6 +45,19 @@ _RUNTIME_DESCRIPTIONS = (
     ),
 )
 
+_ROOM_ACTIVITY_DESCRIPTIONS = (
+    BinarySensorEntityDescription(
+        key="motion_detected",
+        translation_key="motion_detected",
+        device_class=BinarySensorDeviceClass.MOTION,
+    ),
+    BinarySensorEntityDescription(
+        key="sound_detected",
+        translation_key="sound_detected",
+        device_class=BinarySensorDeviceClass.SOUND,
+    ),
+)
+
 _BRIDGE_DESCRIPTIONS = (
     BinarySensorEntityDescription(
         key="camera_online",
@@ -92,6 +105,11 @@ async def async_setup_entry(
             OwletCamRuntimeBinarySensor(entry, description=description)
             for description in _RUNTIME_DESCRIPTIONS
         )
+        if entry.runtime_data.runtime_manager.local_sensors_enabled:
+            entities.extend(
+                OwletCamRuntimeBinarySensor(entry, description=description)
+                for description in _ROOM_ACTIVITY_DESCRIPTIONS
+            )
     async_add_entities(entities)
 
 
@@ -179,6 +197,10 @@ class OwletCamRuntimeBinarySensor(OwletCamRuntimeEntity, BinarySensorEntity):
         snapshot = self.runtime_manager.snapshot
         if self.entity_description.key == "native_libraries_compatible":
             return snapshot.libraries_compatible
+        if self.entity_description.key == "motion_detected":
+            return snapshot.motion_detected
+        if self.entity_description.key == "sound_detected":
+            return snapshot.sound_detected
         probe = snapshot.last_frame_probe
         if probe is None:
             return None

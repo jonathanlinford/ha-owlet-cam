@@ -227,6 +227,7 @@ async def test_external_setup_exposes_native_camera_and_room_entities(
                 sound_level=33,
                 illuminance=7,
                 wifi_signal=-61,
+                last_sensor_update_at=datetime(2025, 1, 1, tzinfo=UTC),
             )
         )
         client.async_get_stream_source = AsyncMock(
@@ -241,6 +242,7 @@ async def test_external_setup_exposes_native_camera_and_room_entities(
             "camera.nursery": "streaming",
             "sensor.nursery_temperature": "21.5",
             "sensor.nursery_humidity": "48",
+            "sensor.nursery_last_room_readings": "2025-01-01T00:00:00+00:00",
             "binary_sensor.nursery_bridge_online": "on",
             "binary_sensor.nursery_camera_online": "on",
             "binary_sensor.nursery_stream_healthy": "on",

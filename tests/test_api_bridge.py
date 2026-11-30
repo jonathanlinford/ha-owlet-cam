@@ -1,6 +1,7 @@
 """External Owlet-To-Rtsp bridge adapter tests."""
 
 from base64 import b64encode
+from datetime import UTC, datetime
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -119,6 +120,7 @@ async def test_reads_metric_room_sensors_and_snapshot(
                     "name": "nursery",
                     "kind": "cam",
                     "model": "Owlet Cam",
+                    "ts": 1_735_689_600,
                     "sensors": {
                         "temperature": 21.4,
                         "humidity": 48,
@@ -140,7 +142,41 @@ async def test_reads_metric_room_sensors_and_snapshot(
     assert sensors.sound_level == 32.5
     assert sensors.illuminance == 7
     assert sensors.wifi_signal == -62
+    assert sensors.last_sensor_update_at == datetime(2025, 1, 1, tzinfo=UTC)
     assert snapshot == JPEG
+
+
+async def test_ignores_invalid_room_telemetry_without_dropping_other_readings(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    client = _client(hass)
+    aioclient_mock.get(
+        f"{BASE_URL}/api/vitals?units=metric",
+        json={
+            "devices": [
+                {
+                    "dsn": "nursery",
+                    "kind": "cam",
+                    "ts": 10**18,
+                    "sensors": {
+                        "temperature": 255,
+                        "humidity": False,
+                        "noise": -1,
+                        "brightness": 0,
+                        "wifi_rssi": -68,
+                    },
+                }
+            ]
+        },
+    )
+
+    sensors = await client.async_get_sensors("nursery")
+    assert sensors.temperature is None
+    assert sensors.humidity is None
+    assert sensors.sound_level is None
+    assert sensors.illuminance == 0
+    assert sensors.wifi_signal == -68
+    assert sensors.last_sensor_update_at is None
 
 
 async def test_missing_optional_endpoints_do_not_break_video(

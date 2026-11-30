@@ -6,6 +6,7 @@
  * and are never written to stdout or stderr. Output contains safe JSON events.
  */
 
+typedef signed char int8_t;
 typedef unsigned char uint8_t;
 typedef unsigned short uint16_t;
 typedef unsigned int uint32_t;
@@ -42,6 +43,7 @@ extern signal_handler_fn signal(int signal_number, signal_handler_fn handler);
 #define CONNECT_INPUT_SIZE 160
 #define AV_INPUT_SIZE 64
 #define AV_OUTPUT_SIZE 32
+#define AV_SECURITY_DTLS 1
 #define IOCTRL_VIDEO_START 0x01ff
 #define IOCTRL_AUDIO_START 0x0300
 #define IOCTRL_REALTIME_REQUEST 960
@@ -54,6 +56,10 @@ extern signal_handler_fn signal(int signal_number, signal_handler_fn handler);
 #define SENSOR_SOUND_LEVEL 0x04
 #define SENSOR_ILLUMINANCE 0x08
 #define SENSOR_WIFI_SIGNAL 0x10
+#define SENSOR_MOTION_DETECTED 0x20
+#define SENSOR_SOUND_DETECTED 0x40
+#define FRAME_FLAG_MOTION 0x02
+#define FRAME_FLAG_SOUND 0x08
 #define AV_ER_DATA_NOREADY -20012
 #define AV_ER_LOSED_THIS_FRAME -20014
 #define AV_ER_INCOMPLETE_FRAME -20013
@@ -146,6 +152,7 @@ struct secrets {
     char uid[128];
     char auth_key[32];
     char av_password[128];
+    int region;
 #if defined(SNAPSHOT_CAPTURE) || defined(STREAM_CAPTURE)
     int output_fd;
 #endif
@@ -276,14 +283,17 @@ static int get_le32(const uint8_t *source) {
 
 static int write_sensor_values(int fd, uint32_t mask, int temperature,
                                int humidity, int sound_level, int illuminance,
-                               int wifi_signal) {
-    uint8_t record[24];
+                               int wifi_signal, int motion_detected,
+                               int sound_detected) {
+    uint8_t record[32];
     put_be32(record, mask);
     put_be32(record + 4, (uint32_t)temperature);
     put_be32(record + 8, (uint32_t)humidity);
     put_be32(record + 12, (uint32_t)sound_level);
     put_be32(record + 16, (uint32_t)illuminance);
     put_be32(record + 20, (uint32_t)wifi_signal);
+    put_be32(record + 24, (uint32_t)motion_detected);
+    put_be32(record + 28, (uint32_t)sound_detected);
     return write_all_fd(fd, record, sizeof(record));
 }
 #endif
@@ -474,6 +484,7 @@ static int read_secrets(struct secrets *values) {
     char input[INPUT_MAX];
     size_t used = 0;
     ssize_t received;
+    char region[2];
 #if defined(SNAPSHOT_CAPTURE) || defined(STREAM_CAPTURE)
     char output_fd[16];
     zero_bytes(output_fd, sizeof(output_fd));
@@ -508,7 +519,9 @@ static int read_secrets(struct secrets *values) {
         !parse_json_string(input, "auth_key", values->auth_key,
                            sizeof(values->auth_key)) ||
         !parse_json_string(input, "av_password", values->av_password,
-                           sizeof(values->av_password))
+                           sizeof(values->av_password)) ||
+        !parse_json_string(input, "sdk_region", region, sizeof(region)) ||
+        (region[0] != '2' && region[0] != '3')
 #if defined(SNAPSHOT_CAPTURE) || defined(STREAM_CAPTURE)
         || !parse_json_string(input, "output_fd", output_fd,
                               sizeof(output_fd))
@@ -539,6 +552,7 @@ static int read_secrets(struct secrets *values) {
 #endif
         return 0;
     }
+    values->region = region[0] - '0';
 #ifdef STREAM_CAPTURE
     values->audio_enabled = audio_enabled[0] == '1';
     values->sensors_enabled = sensors_enabled[0] == '1';
@@ -893,7 +907,6 @@ static int run_probe(void) {
     char frame_info[FRAME_INFO_SIZE];
     char audio_info[FRAME_INFO_SIZE];
     const char account[] = "admin";
-    const char cipher[] = "DEFAULT:@SECLEVEL=0";
     char start_video[8] = {0};
     char start_audio[8] = {0};
     int iotc_initialized = 0, av_initialized = 0;
@@ -904,6 +917,7 @@ static int run_probe(void) {
     unsigned long first_frame_started_ms = 0;
 #ifdef STREAM_CAPTURE
     unsigned long last_frame_sensor_ms = 0;
+    uint8_t room_activity = 0;
     unsigned long last_realtime_request_ms = 0;
     unsigned long realtime_deadline_ms = 0;
     int realtime_pending = 0;
@@ -951,7 +965,7 @@ static int run_probe(void) {
         emit_error("set_license", native_code);
         goto cleanup;
     }
-    native_code = api.set_region(2);
+    native_code = api.set_region(values.region);
     if (native_code < 0) {
         emit_error("set_region", native_code);
         goto cleanup;
@@ -1011,10 +1025,9 @@ static int run_probe(void) {
     put_pointer(av_input + 0x10, account);
     put_pointer(av_input + 0x18, values.av_password);
     put_u32(av_input + 0x20, 1);
-    put_u32(av_input + 0x24, 2);
+    put_u32(av_input + 0x24, AV_SECURITY_DTLS);
     put_u32(av_input + 0x28, 0);
     put_u32(av_input + 0x2c, 0);
-    put_pointer(av_input + 0x30, cipher);
     put_u32(av_output, AV_OUTPUT_SIZE);
     av_index = api.av_client_start_ex(av_input, av_output);
     if (av_index < 0) {
@@ -1061,18 +1074,29 @@ static int run_probe(void) {
                     goto cleanup;
                 }
                 if (values.sensors_enabled && info_size >= 20) {
+                    const uint8_t *info = (const uint8_t *)frame_info;
                     unsigned long now_ms = monotonic_ms();
+                    if (info_size >= 28) {
+                        room_activity |= info[2] & (FRAME_FLAG_MOTION | FRAME_FLAG_SOUND);
+                    }
                     if (now_ms - last_frame_sensor_ms >=
                         SENSOR_FRAME_INTERVAL_MS) {
-                        int temperature =
-                            get_le32((const uint8_t *)frame_info + 16);
-                        if (temperature >= -20 && temperature <= 60) {
-                            if (!write_sensor_values(
-                                    values.sensor_fd, SENSOR_TEMPERATURE,
-                                    temperature, 0, 0, 0, 0)) {
-                                values.sensors_enabled = 0;
-                            }
+                        uint32_t mask = SENSOR_TEMPERATURE;
+                        int temperature = get_le32(info + 16);
+                        int sound_level = 0;
+                        if (info_size >= 28) {
+                            mask |= SENSOR_SOUND_LEVEL |
+                                    SENSOR_MOTION_DETECTED | SENSOR_SOUND_DETECTED;
+                            sound_level = get_le32(info + 24);
                         }
+                        if (!write_sensor_values(values.sensor_fd, mask,
+                                                 temperature, 0, sound_level,
+                                                 0, 0,
+                                                 (room_activity & FRAME_FLAG_MOTION) != 0,
+                                                 (room_activity & FRAME_FLAG_SOUND) != 0)) {
+                            values.sensors_enabled = 0;
+                        }
+                        room_activity = 0;
                         last_frame_sensor_ms = now_ms;
                     }
                 }
@@ -1126,10 +1150,9 @@ static int run_probe(void) {
                     uint32_t mask = SENSOR_TEMPERATURE | SENSOR_HUMIDITY |
                                     SENSOR_SOUND_LEVEL | SENSOR_ILLUMINANCE;
                     int wifi_signal = 0;
-                    if (realtime_code >= 20) {
+                    if (realtime_code >= 17) {
                         mask |= SENSOR_WIFI_SIGNAL;
-                        wifi_signal = get_le32(
-                            (const uint8_t *)realtime_response + 16);
+                        wifi_signal = (int8_t)realtime_response[16];
                     }
                     if (!write_sensor_values(
                             values.sensor_fd, mask,
@@ -1137,7 +1160,7 @@ static int run_probe(void) {
                             get_le32((const uint8_t *)realtime_response + 4),
                             get_le32((const uint8_t *)realtime_response + 8),
                             get_le32((const uint8_t *)realtime_response + 12),
-                            wifi_signal)) {
+                            wifi_signal, 0, 0)) {
                         values.sensors_enabled = 0;
                     }
                     realtime_pending = 0;

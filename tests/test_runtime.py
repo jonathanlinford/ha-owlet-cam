@@ -736,7 +736,7 @@ async def test_process_runner_drains_local_sensors_from_inherited_pipe(
         sys.executable,
         "-c",
         "import os,struct,sys; sys.stdin.buffer.read(); "
-        "record=struct.pack('>Iiiiii',31,22,47,33,9,-61); "
+        "record=struct.pack('>Iiiiiiii',127,22,47,33,9,-61,1,0); "
         "os.write(int(sys.argv[1]),record); os.close(int(sys.argv[1])); "
         "v=b'video'; sys.stdout.buffer.write(len(v).to_bytes(4,'big')+v); "
         "sys.stdout.buffer.flush()",
@@ -760,6 +760,8 @@ async def test_process_runner_drains_local_sensors_from_inherited_pipe(
             "sound_level": 33,
             "illuminance": 9,
             "wifi_signal": -61,
+            "motion_detected": 1,
+            "sound_detected": 0,
         }
     ]
     assert runner.diagnostics()["all_reaped"] is True
@@ -1005,7 +1007,7 @@ async def test_runtime_manager_runs_gates_and_scrubs_on_unload(
         HelperProcessResult(returncode=0, stdout=_library_probe_output()),
         HelperProcessResult(returncode=0, stdout=_frame_probe_output()),
     )
-    client = AsyncMock(spec=OwletCloudClient)
+    client = AsyncMock(spec=OwletCloudClient, region="world")
     client.async_get_camera_credentials.return_value = OwletCameraCredentials(
         uid="fixture-uid",
         auth_key="fixture-auth-key",
@@ -1022,6 +1024,7 @@ async def test_runtime_manager_runs_gates_and_scrubs_on_unload(
     with patch.object(manager, "_prepare_sync", return_value=(prepared, sdk_key)):
         libraries = await manager.async_prepare_and_probe_libraries()
     frame = await manager.async_run_frame_probe()
+    assert json.loads(runner.async_run.await_args.kwargs["stdin"])["sdk_region"] == "3"
 
     assert libraries.compatible
     assert manager.frame_probe_available
@@ -1061,7 +1064,7 @@ async def test_runtime_restore_requires_prior_explicit_validation(
     manager = OwletRuntimeManager(
         hass,
         root=root,
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
     )
     with patch.object(
@@ -1083,7 +1086,7 @@ async def test_runtime_restore_requires_prior_explicit_validation(
     restored_manager = OwletRuntimeManager(
         hass,
         root=root,
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
     )
     with patch.object(
@@ -1108,7 +1111,7 @@ async def test_runtime_restore_waits_for_home_assistant_start(
     manager = OwletRuntimeManager(
         hass,
         root=root,
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
     )
     hass.set_state(CoreState.starting)
@@ -1136,7 +1139,7 @@ async def test_runtime_defaults_audio_on_and_waits_for_started_event(
     manager = OwletRuntimeManager(
         hass,
         root=tmp_path / "userfiles",
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
     )
     assert manager._audio_enabled is True
@@ -1158,7 +1161,7 @@ async def test_frame_probe_is_gated_until_libraries_pass(
     manager = OwletRuntimeManager(
         hass,
         root=tmp_path,
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
     )
 
@@ -1192,7 +1195,7 @@ async def test_runtime_manager_captures_decodes_and_deletes_private_gop(
         )
 
     runner.async_run.side_effect = run_helper
-    client = AsyncMock(spec=OwletCloudClient)
+    client = AsyncMock(spec=OwletCloudClient, region="world")
     client.async_get_camera_credentials.return_value = OwletCameraCredentials(
         uid="fixture-uid",
         auth_key="fixture-auth-key",
@@ -1250,7 +1253,7 @@ async def test_runtime_manager_rejects_missing_snapshot_output_and_cleans_file(
     manager = OwletRuntimeManager(
         hass,
         root=tmp_path / "userfiles",
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
         runner=AsyncMock(spec=OwletHelperProcessRunner),
     )
@@ -1304,7 +1307,7 @@ async def test_snapshot_cloud_failure_is_safe_and_retryable(
 ) -> None:
     runtime_root = tmp_path / "runtime" / "current"
     _runtime_tree(runtime_root)
-    client = AsyncMock(spec=OwletCloudClient)
+    client = AsyncMock(spec=OwletCloudClient, region="world")
     client.async_get_camera_credentials.side_effect = cloud_error
     runner = AsyncMock(spec=OwletHelperProcessRunner)
     manager = OwletRuntimeManager(
@@ -1352,7 +1355,7 @@ async def test_snapshot_decode_timeout_is_safe_and_retryable(
         )
 
     runner.async_run.side_effect = run_helper
-    client = AsyncMock(spec=OwletCloudClient)
+    client = AsyncMock(spec=OwletCloudClient, region="world")
     client.async_get_camera_credentials.return_value = OwletCameraCredentials(
         uid="fixture-uid",
         auth_key="fixture-auth-key",
@@ -1410,7 +1413,7 @@ async def test_runtime_manager_fans_out_one_live_camera_session_and_idles(
 
     runner.async_stream.side_effect = stream_helper
     runner.async_stop.side_effect = stop_helper
-    client = AsyncMock(spec=OwletCloudClient)
+    client = AsyncMock(spec=OwletCloudClient, region="world")
     client.async_get_camera_credentials.return_value = OwletCameraCredentials(
         uid="fixture-uid",
         auth_key="fixture-auth-key",
@@ -1504,7 +1507,7 @@ async def test_runtime_manager_tracks_audio_without_changing_video_health(
     manager = OwletRuntimeManager(
         hass,
         root=tmp_path,
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
         runner=AsyncMock(spec=OwletHelperProcessRunner),
         enable_audio=True,
@@ -1567,7 +1570,7 @@ async def test_runtime_manager_validates_and_caches_local_sensor_values(
     manager = OwletRuntimeManager(
         hass,
         root=tmp_path,
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
         runner=AsyncMock(spec=OwletHelperProcessRunner),
         enable_local_sensors=True,
@@ -1580,6 +1583,8 @@ async def test_runtime_manager_validates_and_caches_local_sensor_values(
             "sound_level": 32,
             "illuminance": 7,
             "wifi_signal": -58,
+            "motion_detected": 1,
+            "sound_detected": 0,
         }
     )
     first_update = manager.snapshot.last_sensor_update_at
@@ -1590,6 +1595,8 @@ async def test_runtime_manager_validates_and_caches_local_sensor_values(
             "sound_level": 201,
             "illuminance": -3,
             "wifi_signal": 4,
+            "motion_detected": 2,
+            "sound_detected": -1,
         }
     )
 
@@ -1598,6 +1605,8 @@ async def test_runtime_manager_validates_and_caches_local_sensor_values(
     assert manager.snapshot.sound_level == 32
     assert manager.snapshot.illuminance == 7
     assert manager.snapshot.wifi_signal == -58
+    assert manager.snapshot.motion_detected is True
+    assert manager.snapshot.sound_detected is False
     assert manager.snapshot.last_sensor_update_at == first_update
     assert manager.diagnostics()["stream"]["local_sensors"] == {
         "enabled": True,
@@ -1616,7 +1625,7 @@ async def test_live_stream_requires_the_versioned_stream_helper(
     manager = OwletRuntimeManager(
         hass,
         root=tmp_path,
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
     )
     manager._prepared = PreparedRuntime(
@@ -1647,7 +1656,7 @@ async def test_core_stream_probe_uses_bounded_secret_free_ffprobe(
     manager = OwletRuntimeManager(
         hass,
         root=tmp_path / "userfiles",
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
         runner=runner,
         enable_audio=False,
@@ -1744,7 +1753,7 @@ async def test_stream_probe_status_does_not_reject_its_first_consumer(
     manager = OwletRuntimeManager(
         hass,
         root=tmp_path / "userfiles",
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
         runner=runner,
     )
@@ -1799,7 +1808,7 @@ async def test_live_stream_recovers_after_helper_failure_with_fresh_credentials(
 
     runner.async_stream.side_effect = recovered_stream
     runner.async_stop.side_effect = lambda: release.set()
-    client = AsyncMock(spec=OwletCloudClient)
+    client = AsyncMock(spec=OwletCloudClient, region="world")
     client.async_get_camera_credentials.return_value = OwletCameraCredentials(
         uid="fixture-uid",
         auth_key="fixture-auth-key",
@@ -1866,7 +1875,7 @@ async def test_frame_probe_cloud_failure_has_safe_error_state(
 ) -> None:
     runtime_root = tmp_path / "runtime" / "current"
     _runtime_tree(runtime_root)
-    client = AsyncMock(spec=OwletCloudClient)
+    client = AsyncMock(spec=OwletCloudClient, region="world")
     client.async_get_camera_credentials.side_effect = OwletRateLimitError("limited")
     manager = OwletRuntimeManager(
         hass,
@@ -1913,7 +1922,7 @@ async def test_runtime_shutdown_during_snapshot_cannot_restore_ready_state(
 
     runner.async_run.side_effect = run_helper
     runner.async_stop.side_effect = stop_helper
-    client = AsyncMock(spec=OwletCloudClient)
+    client = AsyncMock(spec=OwletCloudClient, region="world")
     client.async_get_camera_credentials.return_value = OwletCameraCredentials(
         uid="fixture-uid",
         auth_key="fixture-auth-key",
@@ -1957,12 +1966,80 @@ def test_yellow_architecture_alias_is_supported(
     manager = OwletRuntimeManager(
         hass,
         root=tmp_path,
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
     )
 
     with patch("platform.machine", return_value="arm64"):
         assert manager.supported_architecture
+
+
+async def test_linux_x86_preparation_checks_emulator_and_uses_guest_library_path(
+    hass: HomeAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "userfiles"
+    emulator = tmp_path / "qemu-aarch64-static"
+    monkeypatch.setattr(
+        "custom_components.owlet_cam.runtime.manager._ARM64_EMULATOR", emulator
+    )
+    monkeypatch.setattr("platform.system", lambda: "Linux")
+    monkeypatch.setattr("platform.machine", lambda: "x86_64")
+    manager = OwletRuntimeManager(
+        hass,
+        root=root,
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
+        camera_identifier="OCD123456789",
+    )
+    assert manager.supported_architecture
+
+    with pytest.raises(OwletRuntimeError) as error:
+        manager._prepare_sync()
+    assert error.value.code == "missing_emulator"
+
+    emulator.touch(mode=0o600)
+    with pytest.raises(OwletRuntimeError) as error:
+        manager._prepare_sync()
+    assert error.value.code == "missing_emulator"
+
+    emulator.chmod(0o700)
+    runtime_root = root / "runtime" / "current"
+    _runtime_tree(runtime_root)
+    libraries = tmp_path / "libraries"
+    library = SimpleNamespace(path=libraries / "libfixture.so")
+    application = SimpleNamespace(
+        sdk_key=b"fixture",
+        app_version="3.40.0",
+        package_name="com.owletcare.sleep",
+        source_sha256="0" * 64,
+        libraries={"fixture": library},
+    )
+    with (
+        patch(
+            "custom_components.owlet_cam.runtime.manager._load_persisted_application",
+            return_value=application,
+        ),
+        patch(
+            "custom_components.owlet_cam.runtime.manager._inspect_libraries",
+            return_value=(),
+        ),
+    ):
+        prepared, _ = manager._prepare_sync()
+
+    command, env = manager._helper_invocation(prepared, "probe_libraries")
+    assert command == (
+        str(emulator),
+        "-E",
+        f"LD_LIBRARY_PATH={runtime_root / 'runtime/lib64'}:{libraries}",
+        str(runtime_root / "runtime/bin/linker64"),
+        str(runtime_root / "bin/probe_libraries"),
+    )
+    assert env == {}
+
+    monkeypatch.setattr("platform.system", lambda: "Darwin")
+    assert not manager.supported_architecture
+    with pytest.raises(OwletRuntimeError) as error:
+        manager._prepare_sync()
+    assert error.value.code == "unsupported_architecture"
 
 
 def test_runtime_preparation_cleans_only_previous_process_extractions(
@@ -2234,7 +2311,7 @@ def test_manager_prepares_and_reuses_safe_user_extraction(
     manager = OwletRuntimeManager(
         hass,
         root=root,
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
     )
     elf_report = SimpleNamespace(
@@ -2288,7 +2365,7 @@ async def test_manager_deletes_only_proprietary_material(
     manager = OwletRuntimeManager(
         hass,
         root=root,
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
     )
     manager._sdk_key = bytearray(b"fixture-private-key")
@@ -2322,7 +2399,7 @@ async def test_manager_records_safe_runtime_probe_failures(
     manager = OwletRuntimeManager(
         hass,
         root=tmp_path,
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
     )
     with patch.object(manager, "_prepare_sync", side_effect=failure):
@@ -2339,7 +2416,7 @@ async def test_manager_fetches_release_when_runtime_is_missing(
     manager = OwletRuntimeManager(
         hass,
         root=tmp_path,
-        client=AsyncMock(spec=OwletCloudClient),
+        client=AsyncMock(spec=OwletCloudClient, region="world"),
         camera_identifier="OCD123456789",
     )
     prepared = PreparedRuntime(

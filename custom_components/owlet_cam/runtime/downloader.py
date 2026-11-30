@@ -29,7 +29,9 @@ MAX_RUNTIME_UNCOMPRESSED_SIZE: Final = 128 * 1024 * 1024
 MAX_RUNTIME_FILE_COUNT: Final = 64
 MAX_CHECKSUMS_SIZE: Final = 64 * 1024
 RUNTIME_DOWNLOAD_TIMEOUT: Final = 120.0
-RELEASE_BASE_URL: Final = "https://github.com/ohlsont/ha-owlet-cam/releases/download"
+RELEASE_BASE_URL: Final = (
+    "https://github.com/jonathanlinford/ha-owlet-cam/releases/download"
+)
 _ALLOWED_FILES: Final = frozenset(
     {
         "LICENSES/AOSP-NOTICE.html.gz",

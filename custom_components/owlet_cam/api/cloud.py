@@ -360,9 +360,15 @@ class OwletCloudClient:
     ) -> dict[str, Any]:
         try:
             async with self._session.request(
-                method, url, timeout=self._timeout, **kwargs
+                method, url, timeout=self._timeout, allow_redirects=False, **kwargs
             ) as response:
                 status = response.status
+                if 300 <= status < 400:
+                    raise OwletConnectionError(
+                        "Owlet service unexpectedly redirected the request",
+                        reason="unexpected_redirect",
+                        http_status=status,
+                    )
                 if status == 429:
                     raise OwletRateLimitError("Owlet service rate limit reached")
                 if status >= 500:

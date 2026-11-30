@@ -20,6 +20,8 @@ external bridge.
 > mode uses reverse-engineered behavior and user-supplied proprietary files.
 > It has passed bounded real-camera testing on one Owlet Cam 1 and Home
 > Assistant Yellow, but it is not yet a stable or generally supported release.
+> This fork's x86-64 build is in staging. The HACS instructions below install
+> the upstream release.
 
 Owlet Cam is not affiliated with, endorsed by, or supported by Owlet or
 ThroughTek.
@@ -48,10 +50,11 @@ ThroughTek.
 | Still images | Yes | Bridge snapshot or stream |
 | `camera.snapshot` | Tested on Yellow | When the source supports it |
 | `camera.record` | Tested on Yellow | When the source supports it |
-| Temperature, humidity, sound, light and Wi-Fi sensors | Experimental; available while the embedded camera session is active | When exposed by the bridge |
+| Temperature, humidity, sound level, light and Wi-Fi signal | Experimental; refreshed while an embedded camera session is active | When exposed by the bridge |
+| Motion and sound detection | Experimental flags from extended live frames | — |
 | Owlet cloud login | Required | Not required |
 | Private desktop-prepared `.owletcam` package | Required once during setup | Not required |
-| Architecture | AArch64 only | Any Home Assistant architecture supported by the bridge client |
+| Architecture | Native ARM64, or experimental Linux x86-64 with ARM64 emulation | Any Home Assistant architecture supported by the bridge client |
 | Validation status | Bounded real Owlet Cam 1 validation on Yellow | Automated fake-bridge coverage; real bridge gate pending |
 
 Embedded incoming audio is experimental and enabled by default. Its
@@ -71,10 +74,21 @@ separate service. Native Owlet/ThroughTek libraries are never loaded into Home
 Assistant's Python process, and all internal media listeners bind to
 `127.0.0.1`.
 
-Embedded mode currently targets Home Assistant Yellow / AArch64. It requires a
-compact private `.owletcam` package prepared from an Owlet application that you
-legitimately obtained. The project does not distribute an APK, proprietary
-library, SDK licence key, or camera credential.
+Embedded mode requires a compact private `.owletcam` package prepared from an
+Owlet application you legitimately obtained. It uses the same ARM64 package on
+ARM64 and x86-64. The project does not distribute an APK, proprietary library,
+SDK licence key, or camera credential.
+
+On x86-64 Linux, Home Assistant Container needs an administrator-provided
+`/usr/bin/qemu-aarch64-static` executable. Install it from your distribution's
+package repository and mount the static executable read-only at that path
+inside the container. The integration checks it before preparing the helper.
+No global binary-format registration is required.
+
+The embedded helper asks for DTLS and uses the SDK's default cipher policy.
+A camera on older firmware may fail to establish an encrypted session even when
+account sign-in and the library probe succeed. Check Owlet Dream for a camera
+firmware update and run the frame probe before relying on video or room sensors.
 
 ### External bridge fallback
 
@@ -92,13 +106,16 @@ performed by this project.
 ## Requirements and support
 
 - Home Assistant `2024.11.0` or newer.
-- UI configuration through a config entry; YAML setup is not supported.
+- Add the camera from Home Assistant's integration settings. For live dashboard
+  video, enable the built-in `stream` integration if your configuration omits
+  `default_config`.
 - HACS for the normal installation path.
-- For embedded mode: Home Assistant OS on AArch64 is the only validated target.
+- Prior releases validated live video on Home Assistant Yellow (ARM64). The
+  x86-64 path is experimental and has no live-video acceptance result yet.
 - Tested camera: Owlet Cam 1, identified by the owner; firmware version was not
   available.
-- Tested account region: Europe / EMEA. World / US has automated fixture
-  coverage but no real-account gate.
+- Owlet account sign-in and camera-key retrieval have been exercised in Europe
+  and the US. US camera video still needs a successful hardware test.
 
 Other camera models, architectures, and installation types must be considered
 unsupported until they are recorded in [TEST_REPORT.md](TEST_REPORT.md).
@@ -263,8 +280,9 @@ Each camera is represented as one Home Assistant device.
 ### External bridge sensors
 
 When supported by the bridge, the device exposes temperature, humidity, sound
-level, illuminance, Wi-Fi signal, stream FPS, and reconnect count. Temperature
-is requested in metric units and Home Assistant handles display conversion.
+level, illuminance, Wi-Fi signal, the timestamp of the last room readings,
+stream FPS, and reconnect count. Temperature arrives in Celsius. Home Assistant
+handles display conversion.
 
 ### Embedded room sensors
 
@@ -274,9 +292,13 @@ entities. They reuse the single embedded camera session: temperature arrives
 with video frames and the other readings use a bounded local telemetry request.
 No second camera connection, MQTT broker or cloud sensor polling is introduced.
 
-The entities retain their last valid value after viewing stops and update again
-when a live-stream session is active. The feature remains opt-in. On the tested
-Owlet Cam 1 / Home Assistant Yellow setup, a bounded v0.9.1 probe produced sound
+The numeric sensors retain their last valid reading after viewing stops. **Last
+room readings** shows when the integration received a valid sample. Unsupported
+readings stay unknown. Motion and sound detection read experimental flags from
+extended live frames and return to unknown when the stream stops. Local sensors
+are opt-in and require an active stream. Owlet app notifications are handled
+separately by Owlet. On the tested Owlet Cam 1 and Home Assistant Yellow setup,
+a bounded v0.9.1 probe produced sound
 level, illuminance and Wi-Fi readings. Temperature and humidity remained
 unavailable, and the Dream app did not display either value during the same
 validation period. Those two entities may therefore stay `unknown`; this is
