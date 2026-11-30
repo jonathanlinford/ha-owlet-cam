@@ -85,6 +85,9 @@ async def test_embedded_entity_properties_use_only_cached_data(
         manager.snapshot.sound_level = 32
         manager.snapshot.illuminance = 7
         manager.snapshot.wifi_signal = -58
+        manager.snapshot.last_sensor_update_at = expiry
+        manager.snapshot.motion_detected = True
+        manager.snapshot.sound_detected = False
         manager._notify_listeners()
         await hass.async_block_till_done()
         resolution = hass.states.get("sensor.nursery_detected_resolution")
@@ -99,6 +102,9 @@ async def test_embedded_entity_properties_use_only_cached_data(
         sound_level = hass.states.get("sensor.nursery_sound_level")
         illuminance = hass.states.get("sensor.nursery_illuminance")
         wifi_signal = hass.states.get("sensor.nursery_wi_fi_signal")
+        last_readings = hass.states.get("sensor.nursery_last_room_readings")
+        motion = hass.states.get("binary_sensor.nursery_motion")
+        sound = hass.states.get("binary_sensor.nursery_sound_detected")
 
         manager.snapshot.audio_codec_id = 0x8A
         manager._notify_listeners()
@@ -135,6 +141,12 @@ async def test_embedded_entity_properties_use_only_cached_data(
     assert illuminance.state == "7"
     assert wifi_signal is not None
     assert wifi_signal.state == "-58"
+    assert motion is not None
+    assert motion.state == "on"
+    assert sound is not None
+    assert sound.state == "off"
+    assert last_readings is not None
+    assert last_readings.state == expiry.isoformat(timespec="seconds")
     assert unsupported_audio_codec is not None
     assert unsupported_audio_codec.state == "G.711 A-law"
     validate.assert_not_awaited()

@@ -2,6 +2,27 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Final
+
+_ROOM_SENSOR_RANGES: Final = {
+    "temperature": (-20, 60),
+    "humidity": (0, 100),
+    "sound_level": (0, 200),
+    "illuminance": (0, 200_000),
+    "wifi_signal": (-150, 0),
+}
+
+
+def room_sensor_value(key: str, value: object) -> int | float | None:
+    """Return a valid room reading, excluding sentinels and non-finite values."""
+    minimum, maximum = _ROOM_SENSOR_RANGES[key]
+    if (
+        isinstance(value, int | float)
+        and not isinstance(value, bool)
+        and minimum <= value <= maximum
+    ):
+        return value
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,3 +109,4 @@ class CameraSensors:
     sound_level: float | None = None
     illuminance: float | None = None
     wifi_signal: float | None = None
+    last_sensor_update_at: datetime | None = None

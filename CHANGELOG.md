@@ -4,6 +4,18 @@ All notable changes are documented here. Versions follow semantic versioning.
 
 ## Unreleased
 
+## [0.9.4] - Unreleased
+
+- Add an experimental Linux x86-64 path using an administrator-installed static
+  ARM64 emulator. The runtime still verifies the ARM64 helper and libraries.
+- Select the camera SDK region from the same account region used for login.
+- Require DTLS for camera media and use the SDK's default cipher policy.
+- Decode Wi-Fi signal from both compact and padded room telemetry records, and
+  read sound level from extended video-frame metadata when present.
+- Add opt-in motion and sound states derived from live frame flags and a
+  diagnostic timestamp for the last room readings.
+- Reject redirects from authentication and camera-key endpoints.
+
 ## [0.9.3] - 2026-08-28
 
 ### Added

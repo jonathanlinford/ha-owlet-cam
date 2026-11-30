@@ -3,6 +3,26 @@
 Evidence is recorded conservatively. “Passed” is used only with captured test
 or real-system evidence.
 
+## x86-64 staging for v0.9.4 — 2026-11-30
+
+- The helper archive was rebuilt twice with identical bytes. On an isolated
+  Linux x86-64 container running Home Assistant Core 2026.11.3, the runtime
+  manager verified the archive and loaded all five user-supplied ARM64 camera
+  libraries through the static emulator.
+- With a synthetic SDK and networking disabled except for loopback, the native
+  helper returned 100 H.264 frames at 320×240 and a snapshot access unit. Two
+  simultaneous FFprobe consumers received H.264 and AAC from a single native
+  session. The Home Assistant runtime received all five room values, including
+  RSSI from a 17-byte response. Motion and sound were observed, then returned
+  to unknown after the stream stopped. All three helper processes were reaped.
+- A real World-region sign-in discovered one camera and obtained its connection
+  credentials. The signed-in cloud documents inspected during setup did not
+  include room readings. With the real camera, the strict encrypted session
+  failed at the native AV authentication step and produced no frames or live
+  telemetry. The two native children were reaped without forced kills.
+- The x86-64 path remains experimental. Real live video, snapshots, audio and
+  room telemetry must pass with encrypted transport before deployment.
+
 ## Public beta v0.9.3 release and HACS update — 2026-08-28
 
 - The complete 292-test suite passed locally at 85.14% branch-aware coverage.

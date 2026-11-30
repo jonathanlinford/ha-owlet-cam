@@ -20,6 +20,7 @@ from custom_components.owlet_cam.api.cloud import (  # noqa: E402
     OwletCloudClient,
 )
 from custom_components.owlet_cam.api.exceptions import OwletCamError  # noqa: E402
+from custom_components.owlet_cam.const import KALAY_REGIONS  # noqa: E402
 from custom_components.owlet_cam.runtime.apk import (  # noqa: E402
     REQUIRED_LIBRARIES,
     OwletArchiveError,
@@ -181,6 +182,7 @@ async def _run_helper(
     libraries: Path,
     adb_serial: str | None,
     sdk_key: str,
+    region: str,
     uid: str,
     auth_key: str,
     av_password: str,
@@ -233,6 +235,7 @@ async def _run_helper(
     request = json.dumps(
         {
             "sdk_key": sdk_key,
+            "sdk_region": KALAY_REGIONS[region],
             "uid": uid,
             "auth_key": auth_key,
             "av_password": av_password,
@@ -346,6 +349,7 @@ async def async_run(
                     libraries=libraries,
                     adb_serial=adb_serial,
                     sdk_key=sdk_key,
+                    region=region,
                     uid=credentials.uid,
                     auth_key=credentials.auth_key,
                     av_password=credentials.av_password,

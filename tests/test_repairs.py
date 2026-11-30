@@ -30,10 +30,21 @@ async def test_repair_appears_and_disappears_with_safe_error(
         async_sync_runtime_issues(hass, "entry", manager)
         assert ir.async_get(hass).async_get_issue("owlet_cam", "entry_missing_apk")
 
+        manager.snapshot.last_error_code = "native_av_authenticate_-22258"
+        async_sync_runtime_issues(hass, "entry", manager)
+        registry = ir.async_get(hass)
+        assert registry.async_get_issue(
+            "owlet_cam", "entry_encrypted_camera_connection_failed"
+        )
+
         manager.snapshot.last_error_code = None
         async_sync_runtime_issues(hass, "entry", manager)
+        assert registry.async_get_issue("owlet_cam", "entry_missing_apk") is None
         assert (
-            ir.async_get(hass).async_get_issue("owlet_cam", "entry_missing_apk") is None
+            registry.async_get_issue(
+                "owlet_cam", "entry_encrypted_camera_connection_failed"
+            )
+            is None
         )
 
 

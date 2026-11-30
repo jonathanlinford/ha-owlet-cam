@@ -1,13 +1,13 @@
 {
   "domain": "owlet_cam",
   "name": "Owlet Cam",
-  "codeowners": ["@ohlsont"],
+  "codeowners": ["@ohlsont", "@jonathanlinford"],
   "config_flow": true,
   "dependencies": ["ffmpeg", "file_upload"],
-  "documentation": "https://github.com/ohlsont/ha-owlet-cam",
+  "documentation": "https://github.com/jonathanlinford/ha-owlet-cam",
   "integration_type": "device",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/ohlsont/ha-owlet-cam/issues",
+  "issue_tracker": "https://github.com/jonathanlinford/ha-owlet-cam/issues",
   "requirements": [],
-  "version": "0.9.3"
+  "version": "0.9.4"
 }

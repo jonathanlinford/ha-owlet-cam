@@ -16,13 +16,15 @@ from .protocol import MAX_HELPER_OUTPUT
 _TERMINATE_TIMEOUT: Final = 5.0
 _MAX_STREAM_FRAME: Final = 4 * 1024 * 1024
 _MAX_AUDIO_FRAME: Final = 64 * 1024
-_SENSOR_FRAME_SIZE: Final = 24
+_SENSOR_FRAME = struct.Struct(">Iiiiiiii")
 _SENSOR_KEYS: Final = (
     "temperature",
     "humidity",
     "sound_level",
     "illuminance",
     "wifi_signal",
+    "motion_detected",
+    "sound_detected",
 )
 
 
@@ -243,7 +245,7 @@ class OwletHelperProcessRunner:
                         )
                     )
                 if sensor_read_fd >= 0 and on_sensor_values is not None:
-                    sensor_reader = asyncio.StreamReader(limit=_SENSOR_FRAME_SIZE * 4)
+                    sensor_reader = asyncio.StreamReader(limit=_SENSOR_FRAME.size * 4)
                     sensor_protocol = asyncio.StreamReaderProtocol(sensor_reader)
                     sensor_read_file = os.fdopen(sensor_read_fd, "rb", buffering=0)
                     sensor_read_fd = -1
@@ -433,11 +435,11 @@ async def _consume_sensor_frames(
     publishing = True
     while True:
         try:
-            record = await reader.readexactly(_SENSOR_FRAME_SIZE)
+            record = await reader.readexactly(_SENSOR_FRAME.size)
         except asyncio.IncompleteReadError:
             return
-        mask, *raw_values = struct.unpack(">Iiiiii", record)
-        if mask == 0 or mask & ~0x1F:
+        mask, *raw_values = _SENSOR_FRAME.unpack(record)
+        if mask == 0 or mask & ~((1 << len(_SENSOR_KEYS)) - 1):
             continue
         values = {
             key: value

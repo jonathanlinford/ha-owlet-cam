@@ -184,7 +184,9 @@
     "missing_arm64_split": {"title": "ARM64 Owlet application split is missing", "description": "Upload a package that includes the arm64-v8a application split."},
     "missing_library": {"title": "A required native library is missing", "description": "Prepare a new .owletcam package from a complete current Owlet application and run the runtime probe again."},
     "missing_sdk_key": {"title": "Owlet SDK key was not found", "description": "The supplied runtime package does not contain the required user-owned SDK material. Prepare it again from a complete current application."},
-    "unsupported_architecture": {"title": "Embedded Owlet runtime is unsupported on this architecture", "description": "Embedded mode currently requires AArch64. Use external bridge mode on this machine."},
+    "unsupported_architecture": {"title": "Embedded Owlet runtime is unsupported on this architecture", "description": "Embedded mode needs ARM64 or Linux x86-64 with an ARM64 emulator. Use external bridge mode on other hosts."},
+    "missing_emulator": {"title": "The Owlet camera helper needs an ARM64 emulator", "description": "Make the system-managed qemu-aarch64-static executable available at /usr/bin/qemu-aarch64-static inside Home Assistant, then run the runtime probe again."},
+    "encrypted_camera_connection_failed": {"title": "Owlet camera could not establish an encrypted connection", "description": "The camera was reached, but its encrypted video session could not start. Check for a camera firmware update in Owlet Dream. After updating, run the frame probe again."},
     "library_incompatible": {"title": "Owlet native libraries are incompatible", "description": "The supplied libraries failed an ARM64 ELF or symbol compatibility gate. External bridge mode remains available."},
     "invalid_apk": {"title": "Owlet runtime package is invalid", "description": "The uploaded package failed archive safety, integrity, architecture, or content validation. Prepare a new package from an unmodified application."},
     "invalid_extracted_files": {"title": "Stored Owlet application files are invalid", "description": "Open the Owlet Cam integration, choose Reconfigure, upload a replacement .owletcam package, and rerun the runtime probe."},
@@ -256,6 +258,12 @@
       "cloud_reachable": {
         "name": "Cloud reachable"
       },
+      "motion_detected": {
+        "name": "Motion"
+      },
+      "sound_detected": {
+        "name": "Sound detected"
+      },
       "native_libraries_compatible": {
         "name": "Native libraries compatible"
       },
@@ -290,6 +298,9 @@
       },
       "last_frame_probe": {
         "name": "Last frame probe"
+      },
+      "last_sensor_update_at": {
+        "name": "Last room readings"
       },
       "last_stream_probe": {
         "name": "Last Core stream probe"

@@ -6,6 +6,7 @@ import asyncio
 import json
 from base64 import b64encode
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from typing import Any, Final, Protocol, TypeGuard, cast
 from urllib.parse import quote, urlsplit, urlunsplit
 
@@ -16,7 +17,13 @@ from .exceptions import (
     OwletBridgeCompatibilityError,
     OwletBridgeConnectionError,
 )
-from .models import BridgeCamera, BridgeInfo, CameraSensors, CameraStatus
+from .models import (
+    BridgeCamera,
+    BridgeInfo,
+    CameraSensors,
+    CameraStatus,
+    room_sensor_value,
+)
 
 MAX_BRIDGE_RESPONSE_SIZE: Final = 2 * 1024 * 1024
 DEFAULT_BRIDGE_TIMEOUT: Final = 10.0
@@ -152,14 +159,23 @@ class OwletHttpBridgeClient:
             sensor_values = device.get("sensors")
             if identifier != camera_id or not isinstance(sensor_values, Mapping):
                 continue
+            timestamp = _sensor_timestamp(device.get("ts"))
             return CameraSensors(
-                temperature=_optional_float(sensor_values.get("temperature")),
-                humidity=_optional_float(sensor_values.get("humidity")),
-                sound_level=_optional_float(
-                    sensor_values.get("noise", sensor_values.get("sound"))
+                temperature=room_sensor_value(
+                    "temperature", sensor_values.get("temperature")
                 ),
-                illuminance=_optional_float(sensor_values.get("brightness")),
-                wifi_signal=_optional_float(sensor_values.get("wifi_rssi")),
+                humidity=room_sensor_value("humidity", sensor_values.get("humidity")),
+                sound_level=room_sensor_value(
+                    "sound_level",
+                    sensor_values.get("noise", sensor_values.get("sound")),
+                ),
+                illuminance=room_sensor_value(
+                    "illuminance", sensor_values.get("brightness")
+                ),
+                wifi_signal=room_sensor_value(
+                    "wifi_signal", sensor_values.get("wifi_rssi")
+                ),
+                last_sensor_update_at=timestamp,
             )
         return CameraSensors()
 
@@ -296,5 +312,8 @@ def _optional_int(value: object) -> int | None:
     return int(value) if _is_number(value) else None
 
 
-def _optional_float(value: object) -> float | None:
-    return float(value) if _is_number(value) else None
+def _sensor_timestamp(value: object) -> datetime | None:
+    """Parse Unix seconds from one device; ignore missing or implausible data."""
+    if not _is_number(value) or not 0 < value <= datetime.now(UTC).timestamp():
+        return None
+    return datetime.fromtimestamp(value, tz=UTC)
