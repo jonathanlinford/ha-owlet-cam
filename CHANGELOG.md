@@ -15,6 +15,8 @@ All notable changes are documented here. Versions follow semantic versioning.
 - Add opt-in motion and sound states derived from live frame flags and a
   diagnostic timestamp for the last room readings.
 - Reject redirects from authentication and camera-key endpoints.
+- Capture an idle embedded camera's first still directly and support stills
+  when Home Assistant's stream integration is disabled.
 
 ## [0.9.3] - 2026-08-28
 

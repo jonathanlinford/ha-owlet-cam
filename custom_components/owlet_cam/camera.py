@@ -12,6 +12,7 @@ from typing import Final, Protocol, cast, override
 from haffmpeg.tools import IMAGE_JPEG, ImageFrame
 from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.components.ffmpeg import get_ffmpeg_manager
+from homeassistant.components.stream import DOMAIN as STREAM_DOMAIN
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api.bridge import OwletBridgeClient
@@ -91,7 +92,7 @@ class OwletCamExternalCamera(OwletCamBridgeEntity, Camera):
     @property
     @override
     def use_stream_for_stills(self) -> bool:
-        return bool(self.coordinator.data.get("stream_healthy", False))
+        return STREAM_DOMAIN in self.hass.config.components and self.is_streaming
 
     @property
     @override
@@ -164,8 +165,12 @@ class OwletCamEmbeddedCamera(OwletCamRuntimeEntity, Camera):
     @property
     @override
     def use_stream_for_stills(self) -> bool:
-        """Reuse the continuous producer once the live path is gated."""
-        return self.runtime_manager.stream_available
+        """Reuse a live producer or capture directly when the camera is idle."""
+        return (
+            STREAM_DOMAIN in self.hass.config.components
+            and self.runtime_manager.stream_available
+            and self.is_streaming
+        )
 
     @property
     @override

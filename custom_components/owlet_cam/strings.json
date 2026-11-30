@@ -32,7 +32,7 @@
     "step": {
       "user": {
         "title": "Choose a connection mode",
-        "description": "Embedded experimental mode runs directly on supported AArch64 Home Assistant systems and is the normal setup choice. External bridge mode requires a separately running bridge and remains available as a compatibility fallback.",
+        "description": "Embedded mode runs inside Home Assistant on ARM64, or on Linux x86-64 with an ARM64 emulator. To connect to a bridge you already run, choose External bridge.",
         "data": {
           "mode": "Connection mode"
         }

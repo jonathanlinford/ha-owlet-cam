@@ -81,6 +81,8 @@ async def test_external_camera_uses_bridge_stream_and_optional_snapshot(
     assert camera.supported_features == CameraEntityFeature.STREAM
     assert camera.available
     assert camera.is_streaming
+    assert not camera.use_stream_for_stills
+    hass.config.components.add("stream")
     assert camera.use_stream_for_stills
     assert await camera.stream_source() == "rtsp://bridge.example.invalid:18554/nursery"
     assert await camera.async_camera_image() == JPEG
@@ -139,12 +141,15 @@ async def test_camera_claims_stream_only_after_runtime_gate(
 ) -> None:
     camera, manager = _camera(hass)
     manager.stream_available = True
-    manager.snapshot.stream_healthy = True
     manager.async_get_stream_source = AsyncMock(
         return_value="http://127.0.0.1:12345/private.h264"
     )
 
     assert camera.supported_features == CameraEntityFeature.STREAM
+    assert not camera.use_stream_for_stills
+    hass.config.components.add("stream")
+    assert not camera.use_stream_for_stills
+    manager.snapshot.stream_healthy = True
     assert camera.use_stream_for_stills
     assert camera.is_streaming
     assert await camera.stream_source() == "http://127.0.0.1:12345/private.h264"
